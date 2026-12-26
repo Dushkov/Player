@@ -79,11 +79,13 @@ final class BgSubsDialog {
     private boolean syncFine;        // false: "press OK when you hear …" step; true: ◀ ▶ fine tuning
     private int tapCue = -1;         // the line waited for in the tap step
     private BgSubsInfoScreen infoScreen;  // set at the end of the constructor
+    private final BgSubsUploadDialog uploadDialog;
 
     BgSubsDialog(PlayerActivity activity) {
         this.activity = activity;
         this.library = new BgSubsLibrary(new File(activity.getFilesDir(), "bgsubs-library"), 300);
         this.overlay = new BgSubsOverlay(activity);
+        this.uploadDialog = new BgSubsUploadDialog(activity, http);
         this.infoScreen = new BgSubsInfoScreen(activity, new BgSubsInfoScreen.Opener() {
             @Override
             public void openTitle(String kind, int tmdbId) {
@@ -329,6 +331,7 @@ final class BgSubsDialog {
         loadedKey = null;
         turnedOff = false;
         infoScreen.closeAll();
+        uploadDialog.close();
     }
 
     private void showSearch(BgSubsQuery query) {
@@ -376,6 +379,8 @@ final class BgSubsDialog {
                 .setTitle(R.string.bgsubs_search_title)
                 .setView(layout)
                 .setPositiveButton(R.string.bgsubs_search, null)  // click handled below so errors keep the form open
+                .setNeutralButton(R.string.bgsubs_upload_button,
+                        (d, w) -> uploadFromPhone(null, query, () -> showSearch(query)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         final Runnable submit = () -> {
@@ -463,6 +468,8 @@ final class BgSubsDialog {
                     .setTitle(R.string.bgsubs_results_title)
                     .setMessage(message)
                     .setPositiveButton(R.string.bgsubs_new_search, (d, w) -> showSearch(lastQuery))
+                    .setNeutralButton(R.string.bgsubs_upload_button,
+                            (d, w) -> uploadFromPhone(null, lastQuery, this::showResults))
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
             return;
@@ -471,9 +478,16 @@ final class BgSubsDialog {
                 .setTitle(activity.getString(R.string.bgsubs_results_count, response.results.size()) + " · " + describe(lastQuery))
                 .setAdapter(new ResultsAdapter(response), (d, which) -> {
                     if (which < response.results.size()) {
-                        pickFile(response.results.get(which));
+                        BgSubsClient.Result chosen = response.results.get(which);
+                        if (chosen.manual) {
+                            uploadFromPhone(chosen.id, lastQuery, this::showResults);
+                        } else {
+                            pickFile(chosen.id);
+                        }
                     }
                 })
+                .setPositiveButton(R.string.bgsubs_upload_button,
+                        (d, w) -> uploadFromPhone(null, lastQuery, this::showResults))
                 .setNeutralButton(R.string.bgsubs_new_search, (d, w) -> showSearch(lastQuery))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
@@ -540,6 +554,10 @@ final class BgSubsDialog {
             meta.setDuplicateParentStateEnabled(true);
             meta.addView(text(BgSubsClient.sourceName(r.source), 13, sourceColor(r.source), true));
             String details = r.detailLine();
+            if (r.manual) {
+                String note = activity.getString(R.string.bgsubs_upload_note);
+                details = details.isEmpty() ? note : note + "  ·  " + details;
+            }
             if (!details.isEmpty()) {
                 meta.addView(text("  ·  " + details, 13, r.machineTranslated ? WARNING_TEXT : DETAIL_TEXT, false));
             }
@@ -576,10 +594,19 @@ final class BgSubsDialog {
         }
     }
 
-    private void pickFile(BgSubsClient.Result result) {
-        run(R.string.bgsubs_loading, c -> c.files(result.id), files -> {
+    /**
+     * QR code for a file from the phone: for a result the server cannot download, or (resultId null) for any
+     * file. When it arrives the usual file choice follows.
+     */
+    private void uploadFromPhone(String resultId, BgSubsQuery query, Runnable back) {
+        run(R.string.bgsubs_loading, c -> c.startUpload(describe(query), resultId),
+                upload -> uploadDialog.show(newClient(), upload, () -> pickFile(upload.id), back), back);
+    }
+
+    private void pickFile(String resultId) {
+        run(R.string.bgsubs_loading, c -> c.files(resultId), files -> {
             if (files.size() == 1) {
-                download(result, files.get(0));
+                download(resultId, files.get(0));
                 return;
             }
             String[] names = new String[files.size()];
@@ -588,17 +615,26 @@ final class BgSubsDialog {
             }
             builder()
                     .setTitle(R.string.bgsubs_files_title)
-                    .setItems(names, (d, which) -> download(result, files.get(which)))
-                    .setNegativeButton(android.R.string.cancel, (d, w) -> showResults())
+                    .setItems(names, (d, which) -> download(resultId, files.get(which)))
+                    .setNegativeButton(android.R.string.cancel, (d, w) -> backToList())
                     .show();
-        }, this::showResults);
+        }, this::backToList);
     }
 
-    private void download(BgSubsClient.Result result, BgSubsClient.FileEntry file) {
-        run(R.string.bgsubs_loading, c -> c.download(result.id, file.n), bytes -> {
+    private void download(String resultId, BgSubsClient.FileEntry file) {
+        run(R.string.bgsubs_loading, c -> c.download(resultId, file.n), bytes -> {
             apply(file.name, bytes);
             remember(file.name, bytes);
-        }, this::showResults);
+        }, this::backToList);
+    }
+
+    /** The results, or the search form when a file was sent before anything was searched. */
+    private void backToList() {
+        if (lastResponse != null) {
+            showResults();
+        } else {
+            showSearch(lastQuery != null ? lastQuery : prefill());
+        }
     }
 
     /** Keeps the chosen subtitle for this film/episode; it then loads by itself next time. */

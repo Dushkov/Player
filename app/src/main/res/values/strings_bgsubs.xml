@@ -80,4 +80,10 @@
     <string name="bgsubs_info_bio" translatable="false">Биография</string>
     <string name="bgsubs_info_bio_en" translatable="false">Биография (на английски)</string>
     <string name="bgsubs_info_no_bio" translatable="false">Няма биография.</string>
+    <string name="bgsubs_upload_button" translatable="false">Качи от телефона</string>
+    <string name="bgsubs_upload_title" translatable="false">Качи от телефона</string>
+    <string name="bgsubs_upload_note" translatable="false">📱 сваля се от телефона</string>
+    <string name="bgsubs_upload_hint" translatable="false">Сканирай с телефона. Чакам файла…</string>
+    <string name="bgsubs_upload_no_qr" translatable="false">Не успях да заредя QR кода. Натисни „Отказ“ и опитай пак.</string>
+    <string name="bgsubs_upload_expired" translatable="false">Кодът е изтекъл. Натисни „Отказ“ и отвори нов.</string>
 </resources>

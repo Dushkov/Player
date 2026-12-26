@@ -65,12 +65,30 @@ final class BgSubsClient {
 
     /** Asks for a one-time phone upload page; resultId is null for a file from any site. */
     Upload startUpload(String title, String resultId) throws BgSubsException {
-        throw new BgSubsException(BgSubsException.Kind.SERVER, "not implemented");
+        HttpUrl url = base().newBuilder().addPathSegment("upload").build();
+        try {
+            JSONObject request = new JSONObject().put("title", title);
+            if (resultId != null) request.put("result_id", resultId);
+            JSONObject o = new JSONObject(new String(send(url,
+                    RequestBody.create(request.toString(), MediaType.get("application/json; charset=utf-8"))), "UTF-8"));
+            Upload upload = new Upload();
+            upload.token = o.getString("token");
+            upload.id = o.getString("id");
+            upload.qr = o.getString("qr");
+            return upload;
+        } catch (JSONException | IOException e) {
+            throw new BgSubsException(BgSubsException.Kind.SERVER, "invalid server response");
+        }
     }
 
     /** True once the phone has sent the file; NOT_FOUND when the code has expired. */
     boolean uploadReady(String token) throws BgSubsException {
-        throw new BgSubsException(BgSubsException.Kind.SERVER, "not implemented");
+        HttpUrl url = base().newBuilder().addPathSegment("upload").addPathSegment(token).build();
+        try {
+            return "ready".equals(new JSONObject(new String(get(url), "UTF-8")).optString("status"));
+        } catch (JSONException | IOException e) {
+            throw new BgSubsException(BgSubsException.Kind.SERVER, "invalid server response");
+        }
     }
 
     /** Info screen for what is playing: rating, awards, plot, cast, recommendations. */
@@ -211,6 +229,7 @@ final class BgSubsClient {
             r.downloads = integer(o, "downloads");
             r.filesHint = integer(o, "files_hint");
             r.machineTranslated = o.optBoolean("machine_translated", false);
+            r.manual = o.optBoolean("manual", false);
             r.production = string(o, "production");
             response.results.add(r);
         }
@@ -267,8 +286,15 @@ final class BgSubsClient {
     }
 
     private byte[] get(HttpUrl url) throws BgSubsException {
+        return send(url, null);
+    }
+
+    /** GET, or POST when there is a body; errors are mapped the same way for both. */
+    private byte[] send(HttpUrl url, RequestBody post) throws BgSubsException {
         checkConfigured();
-        Request request = new Request.Builder().url(url).header("X-Api-Key", token).build();
+        Request.Builder builder = new Request.Builder().url(url).header("X-Api-Key", token);
+        if (post != null) builder.post(post);
+        Request request = builder.build();
         Call call = http.newCall(request);
         currentCall = call;
         try (Response response = call.execute()) {
