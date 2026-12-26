@@ -80,6 +80,7 @@ final class BgSubsDialog {
     private int tapCue = -1;         // the line waited for in the tap step
     private BgSubsInfoScreen infoScreen;  // set at the end of the constructor
     private final BgSubsUploadDialog uploadDialog;
+    private final List<AlertDialog> dialogs = new ArrayList<>();  // closed when another video starts
 
     BgSubsDialog(PlayerActivity activity) {
         this.activity = activity;
@@ -332,6 +333,10 @@ final class BgSubsDialog {
         turnedOff = false;
         infoScreen.closeAll();
         uploadDialog.close();
+        for (AlertDialog open : dialogs) {
+            open.dismiss();  // lists of the previous film must not act on the new one
+        }
+        dialogs.clear();
     }
 
     private void showSearch(BgSubsQuery query) {
@@ -469,7 +474,7 @@ final class BgSubsDialog {
                     .setMessage(message)
                     .setPositiveButton(R.string.bgsubs_new_search, (d, w) -> showSearch(lastQuery))
                     .setNeutralButton(R.string.bgsubs_upload_button,
-                            (d, w) -> uploadFromPhone(null, lastQuery, this::showResults))
+                            (d, w) -> uploadFromPhone(null, lastQuery, this::backToList))
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
             return;
@@ -480,14 +485,14 @@ final class BgSubsDialog {
                     if (which < response.results.size()) {
                         BgSubsClient.Result chosen = response.results.get(which);
                         if (chosen.manual) {
-                            uploadFromPhone(chosen.id, lastQuery, this::showResults);
+                            uploadFromPhone(chosen.id, lastQuery, this::backToList);
                         } else {
                             pickFile(chosen.id);
                         }
                     }
                 })
                 .setPositiveButton(R.string.bgsubs_upload_button,
-                        (d, w) -> uploadFromPhone(null, lastQuery, this::showResults))
+                        (d, w) -> uploadFromPhone(null, lastQuery, this::backToList))
                 .setNeutralButton(R.string.bgsubs_new_search, (d, w) -> showSearch(lastQuery))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
@@ -890,7 +895,14 @@ final class BgSubsDialog {
 
     private AlertDialog.Builder builder() {
         // own dark theme: the TV's default dialog theme is light grey and washed out the result colours
-        return new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert);
+        return new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert) {
+            @Override
+            public AlertDialog create() {  // show() goes through here too
+                AlertDialog dialog = super.create();
+                dialogs.add(dialog);
+                return dialog;
+            }
+        };
     }
 
     private static String join(List<String> items) {
