@@ -63,6 +63,16 @@ final class BgSubsClient {
         return get(url);
     }
 
+    /** Asks for a one-time phone upload page; resultId is null for a file from any site. */
+    Upload startUpload(String title, String resultId) throws BgSubsException {
+        throw new BgSubsException(BgSubsException.Kind.SERVER, "not implemented");
+    }
+
+    /** True once the phone has sent the file; NOT_FOUND when the code has expired. */
+    boolean uploadReady(String token) throws BgSubsException {
+        throw new BgSubsException(BgSubsException.Kind.SERVER, "not implemented");
+    }
+
     /** Info screen for what is playing: rating, awards, plot, cast, recommendations. */
     BgSubsInfo info(BgSubsQuery query) throws BgSubsException {
         HttpUrl.Builder b = base().newBuilder().addPathSegment("info").addQueryParameter("q", query.title);
@@ -346,6 +356,7 @@ final class BgSubsClient {
     static final class Result {
         String id, source, title, release, fps, date;
         Integer year, downloads, filesHint;
+        boolean manual;  // the server cannot download it: the viewer sends the file from a phone
         boolean machineTranslated;
         String production;
 
@@ -403,6 +414,10 @@ final class BgSubsClient {
     static final class SearchResponse {
         final List<Result> results = new ArrayList<>();
         final List<String> errors = new ArrayList<>();
+    }
+
+    static final class Upload {
+        String token, id, qr;
     }
 
     static final class FileEntry {

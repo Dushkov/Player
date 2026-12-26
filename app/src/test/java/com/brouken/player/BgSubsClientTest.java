@@ -394,4 +394,50 @@ public class BgSubsClientTest {
         assertNull(BgSubsClient.fetchImage("ftp://example.com/x.jpg", http));
         assertNull(BgSubsClient.fetchImage(null, http));
     }
+
+    @Test
+    public void parsesManualFlag() throws Exception {
+        BgSubsClient.SearchResponse r = BgSubsClient.parseSearch(
+                "{\"results\":[{\"id\":\"a\",\"source\":\"unacs\",\"manual\":true},{\"id\":\"b\"}],\"errors\":[]}");
+        assertTrue(r.results.get(0).manual);
+        assertFalse(r.results.get(1).manual);
+    }
+
+    @Test
+    public void startUploadPostsTitleAndResultId() throws Exception {
+        server.enqueue(response(200, "{\"token\":\"tk\",\"id\":\"a1\",\"url\":\"u\",\"qr\":\"q.png\"}"));
+        BgSubsClient.Upload upload = new BgSubsClient(base(), "t", http).startUpload("Queen at Sea", "a1");
+        assertEquals("tk", upload.token);
+        assertEquals("a1", upload.id);
+        assertEquals("q.png", upload.qr);
+        RecordedRequest request = server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("POST", request.getMethod());
+        assertEquals("/upload", request.getUrl().encodedPath());
+        assertEquals("t", request.getHeaders().get("X-Api-Key"));
+        org.json.JSONObject body = new org.json.JSONObject(request.getBody().utf8());
+        assertEquals("Queen at Sea", body.getString("title"));
+        assertEquals("a1", body.getString("result_id"));
+    }
+
+    @Test
+    public void uploadReadyReadsStatus() throws Exception {
+        server.enqueue(response(200, "{\"status\":\"waiting\",\"id\":\"a1\"}"));
+        server.enqueue(response(200, "{\"status\":\"ready\",\"id\":\"a1\"}"));
+        BgSubsClient client = new BgSubsClient(base(), "t", http);
+        assertFalse(client.uploadReady("tk"));
+        assertTrue(client.uploadReady("tk"));
+        assertEquals("/upload/tk",
+                server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS).getUrl().encodedPath());
+    }
+
+    @Test
+    public void expiredUploadIsNotFound() throws Exception {
+        server.enqueue(response(404, "{\"detail\":\"expired\"}"));
+        try {
+            new BgSubsClient(base(), "t", http).uploadReady("tk");
+            fail();
+        } catch (BgSubsClient.BgSubsException e) {
+            assertEquals(BgSubsClient.BgSubsException.Kind.NOT_FOUND, e.kind);
+        }
+    }
 }
